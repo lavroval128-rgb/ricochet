@@ -166,7 +166,7 @@ function measure() {
   view.scale = Math.min(rect.width / view.w, rect.height / view.h);
   view.left = (rect.width - view.w*view.scale) / 2;
   view.top = (rect.height - view.h*view.scale) / 2;
-  if (changed && state === "play") pause();
+  if (changed && state === "play") pause("Размер поля изменился");
   draw();
 }
 
@@ -278,12 +278,12 @@ function startAt(p) {
   shownScore = -1;
   hud(); play(); draw();
 }
-function pause() {
+function pause(title = "Пауза") {
   if (state !== "play") return;
   const touch = !!touchDrag || coarse.matches;
   state = "paused"; touchDrag = null;
   arena.classList.remove("playing");
-  banner("Пауза", touch ? "Коснись поля и веди пальцем." : "Нажми на свою точку, чтобы продолжить.", run.y < run.h/2);
+  banner(title, touch ? "Коснись поля и веди пальцем." : "Нажми на свою точку, чтобы продолжить.", run.y < run.h/2);
   draw();
 }
 function finish() {
@@ -299,9 +299,11 @@ function finish() {
   drawArt(true); hud(); draw();
 }
 function sync(x, y) {
-  const now = performance.now(), dt = (now-lastTick)/1000;
+  const now = performance.now(), gap = (now-lastTick)/1000;
   lastTick = now;
-  if (dt > .5) return pause();
+  if (document.hidden) return pause("Вкладка на паузе");
+  // Редкие кадры допустимы. Время глубокого сна вкладки в результат не входит.
+  const dt = gap > 3 ? 0 : gap;
   if (run.advance(dt, x, y)) finish();
 }
 function frame() {
@@ -358,11 +360,16 @@ arena.addEventListener("pointermove", e => {
     sync(touchDrag.playerX+p.x-touchDrag.x, touchDrag.playerY+p.y-touchDrag.y);
   } else if (e.pointerType === "mouse" && !touchDrag) {
     sync(p.x, p.y);
-    if (!inField(p)) pause();
+    if (!inField(p)) pause("Курсор за полем");
   }
 });
 arena.addEventListener("pointerleave", e => {
-  if (e.pointerType === "mouse") { pointer = null; if (!touchDrag) pause(); }
+  if (e.pointerType !== "mouse" || touchDrag) return;
+  const p = position(e);
+  // Удаление кнопки из-под мыши тоже может вызвать pointerleave внутри поля.
+  if (p.x > 1 && p.y > 1 && p.x < view.w-1 && p.y < view.h-1) return;
+  pointer = null;
+  pause("Курсор за полем");
 });
 function releaseTouch(e) {
   if (touchDrag && touchDrag.id === e.pointerId) pause();
@@ -375,8 +382,7 @@ document.addEventListener("keydown", e => {
   if (state === "play") pause();
   else if (nearPlayer(pointer)) { play(); sync(pointer.x, pointer.y); }
 });
-window.addEventListener("blur", pause);
-document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause("Вкладка на паузе"); });
 window.addEventListener("pagehide", () => { if (run) remember(score()); });
 window.addEventListener("storage", e => { if (e.key === RECORD_KEY) remember(0); });
 new ResizeObserver(measure).observe(arena);
