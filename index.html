@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10171d">
+  <meta name="description" content="Веди точку курсором, уворачивайся от шариков и попробуй побить свой рекорд.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="game.css">
+  <title>Рикошет — уворачивайся от шариков</title>
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand"><canvas id="logo" width="80" height="80" aria-hidden="true"></canvas><h1>Рикошет</h1></div>
+      <dl class="scores">
+        <div><dt>Время</dt><dd id="clock">00:00,0</dd></div>
+        <div><dt>Рекорд</dt><dd id="best">00:00,0</dd></div>
+      </dl>
+    </header>
+
+    <section id="arena" aria-label="Игровое поле">
+      <canvas id="field" aria-label="Бирюзовая точка игрока и коралловые шарики"></canvas>
+      <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
+      <div class="card" id="card">
+        <div class="card-copy">
+          <div id="intro">
+            <h2>Увернись<br>от шариков</h2>
+            <p><span class="desktop">Веди бирюзовую точку мышью.</span><span class="touch">Веди бирюзовую точку пальцем.</span><br>Одно касание — и раунд окончен.</p>
+          </div>
+          <div id="outcome" hidden aria-live="polite">
+            <h2 class="end-title">Раунд окончен</h2>
+            <output id="result" aria-label="Твоё время">00:00,0</output>
+            <p id="record-note">Твоё время в этом раунде</p>
+          </div>
+          <button id="action" type="button"><span id="action-text">Начать игру</span><span class="arrow" aria-hidden="true">→</span></button>
+        </div>
+        <canvas id="art" width="330" height="276" aria-hidden="true"></canvas>
+      </div>
+      <div id="notice" class="notice" hidden role="status"><strong id="notice-title"></strong><span id="notice-text"></span></div>
+      <noscript>Для запуска игры включи JavaScript в браузере.</noscript>
+    </section>
+
+    <footer>
+      <div class="level">Уровень <span id="level">1</span><span class="track" aria-hidden="true"><i id="progress"></i></span></div>
+      <div class="keys desktop"><kbd>Пробел</kbd> Пауза</div>
+      <div class="keys touch">Подними палец — пауза</div>
+      <a href="./ricochet.py" download="ricochet.py">Скачать для Python <span aria-hidden="true">↓</span></a>
+    </footer>
+  </main>
+</body>
+</html>
