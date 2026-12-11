@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#10171d">
-  <meta name="description" content="Веди точку курсором, уворачивайся от шариков и попробуй побить свой рекорд.">
+  <meta name="description" content="Выбери лёгкий, средний или сложный режим, уворачивайся от шариков и побей свой рекорд.">
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="game.css">
+  <link rel="stylesheet" href="game.css?v=3">
   <title>Рикошет — уворачивайся от шариков</title>
-  <script src="game.js?v=2" defer></script>
+  <script src="game.js?v=3" defer></script>
 </head>
 <body>
   <main>
@@ -27,26 +27,38 @@
         <div class="card-copy">
           <div id="intro">
             <h2>Увернись<br>от шариков</h2>
-            <p><span class="desktop">Веди бирюзовую точку мышью.</span><span class="touch">Веди бирюзовую точку пальцем.</span><br>Одно касание — и раунд окончен.</p>
+            <p><span class="desktop">Веди бирюзовую точку мышью.</span><span class="touch">Веди бирюзовую точку пальцем.</span></p>
           </div>
           <div id="outcome" hidden aria-live="polite">
             <h2 class="end-title">Раунд окончен</h2>
             <output id="result" aria-label="Твоё время">00:00,0</output>
             <p id="record-note">Твоё время в этом раунде</p>
           </div>
-          <button id="action" type="button"><span id="action-text">Начать игру</span><span class="arrow" aria-hidden="true">→</span></button>
         </div>
         <canvas id="art" width="330" height="276" aria-hidden="true"></canvas>
+        <fieldset id="mode-picker">
+          <legend>Выбери режим</legend>
+          <div class="mode-options">
+            <label><input type="radio" name="mode" value="easy"><span><strong>Лёгкий</strong><small></small></span></label>
+            <label><input type="radio" name="mode" value="medium" checked><span><strong>Средний</strong><small></small></span></label>
+            <label><input type="radio" name="mode" value="hard"><span><strong>Сложный</strong><small></small></span></label>
+          </div>
+        </fieldset>
+        <div class="actions">
+          <button id="action" type="button"><span id="action-text">Начать игру</span><span class="arrow" aria-hidden="true">→</span></button>
+          <button id="change-mode" type="button" hidden>Сменить режим</button>
+          <small id="legacy-best" hidden></small>
+        </div>
       </div>
       <div id="notice" class="notice" hidden role="status"><strong id="notice-title"></strong><span id="notice-text"></span></div>
       <noscript>Для запуска игры включи JavaScript в браузере.</noscript>
     </section>
 
     <footer>
-      <div class="level">Уровень <span id="level">1</span><span class="track" aria-hidden="true"><i id="progress"></i></span></div>
+      <div class="current-mode">Режим <strong id="mode-name">Средний</strong></div>
       <div class="keys desktop"><kbd>Пробел</kbd> Пауза</div>
       <div class="keys touch">Подними палец — пауза</div>
-      <a href="./ricochet.py" download="ricochet.py">Скачать для Python <span aria-hidden="true">↓</span></a>
+      <a href="./ricochet.py?v=3" download="ricochet.py">Скачать для Python <span aria-hidden="true">↓</span></a>
     </footer>
   </main>
 </body>

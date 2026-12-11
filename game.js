@@ -1,10 +1,13 @@
 "use strict";
 
 const PLAYER_RADIUS = 6;
-const LEVEL_SECONDS = 10;
-const MAX_LEVEL = 9;
+const MODES = {
+  easy:   { title: "Лёгкий",  count: 5,  minSpeed: 185, maxSpeed: 235 },
+  medium: { title: "Средний", count: 9,  minSpeed: 265, maxSpeed: 335 },
+  hard:   { title: "Сложный", count: 14, minSpeed: 355, maxSpeed: 455 }
+};
 const EPS = 1e-8;
-const RECORD_KEY = "ricochet.best.tenths.v1";
+const recordKey = mode => "ricochet.best.tenths.v2." + mode;
 const clamp = (v, low, high) => Math.max(low, Math.min(v, high));
 const between = (low, high) => low + Math.random() * (high - low);
 const byId = (id) => document.getElementById(id);
@@ -15,9 +18,9 @@ function timeText(tenths) {
   return minutes + ":" + seconds + "," + (tenths % 10);
 }
 
-function savedBest() {
+function savedBest(key) {
   try {
-    const value = Number(localStorage.getItem(RECORD_KEY));
+    const value = Number(localStorage.getItem(key));
     return Number.isSafeInteger(value) && value >= 0 ? value : 0;
   } catch {
     return 0;
@@ -43,19 +46,14 @@ function timeToWall(position, speed, low, high) {
 }
 
 class Ball {
-  constructor(x, y, vx, vy, r, warning) {
-    Object.assign(this, { x, y, vx, vy, r, warning });
+  constructor(x, y, vx, vy, r) {
+    Object.assign(this, { x, y, vx, vy, r });
   }
   nextEvent(w, h) {
-    if (this.warning > 0) return this.warning;
     return Math.min(timeToWall(this.x, this.vx, this.r, w - this.r),
                     timeToWall(this.y, this.vy, this.r, h - this.r));
   }
   move(dt, w, h) {
-    if (this.warning > 0) {
-      this.warning = Math.max(0, this.warning - dt);
-      return;
-    }
     this.x = clamp(this.x + this.vx*dt, this.r, w - this.r);
     this.y = clamp(this.y + this.vy*dt, this.r, h - this.r);
     if ((this.vx < 0 && this.x <= this.r + EPS) || (this.vx > 0 && this.x >= w - this.r - EPS)) this.vx *= -1;
@@ -64,49 +62,57 @@ class Ball {
 }
 
 class Round {
-  constructor(w, h, x, y) {
-    Object.assign(this, { w, h, x, y, elapsed: 0, level: 1, balls: [] });
-    for (let i = 0; i < 3; i++) this.addBall(0);
+  constructor(w, h, x, y, mode = "medium") {
+    Object.assign(this, { w, h, x, y, mode, elapsed: 0, balls: [] });
+    for (let i = 0; i < MODES[mode].count; i++) this.addBall();
   }
-  addBall(warning) {
+  addBall() {
+    const preset = MODES[this.mode];
+    const speed = between(preset.minSpeed, preset.maxSpeed);
     const r = Math.floor(between(10, 18));
     const right = this.w - r, bottom = this.h - r;
-    const options = [[r, between(r, bottom)], [right, between(r, bottom)],
-                     [between(r, right), r], [between(r, right), bottom]];
+    const options = [];
+    for (let i = 0; i < 3; i++) {
+      options.push([r, between(r, bottom)], [right, between(r, bottom)],
+                   [between(r, right), r], [between(r, right), bottom]);
+    }
     for (let i = options.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [options[i], options[j]] = [options[j], options[i]];
     }
-    const clearance = ([x, y]) => Math.min(1, Math.hypot(this.x-x, this.y-y) / 175,
-      ...this.balls.map(b => Math.hypot(b.x-x, b.y-y) / 75));
-    const [x, y] = options.reduce((best, p) => clearance(p) > clearance(best) ? p : best);
-    const tx = clamp(this.x + between(-115, 115), r + 25, right - 25);
-    const ty = clamp(this.y + between(-75, 75), r + 25, bottom - 25);
-    const angle = Math.atan2(ty-y, tx-x);
-    const speed = between(135, 165) + 13 * (this.level - 1);
-    this.balls.push(new Ball(x, y, speed*Math.cos(angle), speed*Math.sin(angle), r, warning));
-  }
-  raiseLevel() {
-    this.level++;
-    for (const ball of this.balls) {
-      const factor = Math.min(1.075, 340 / Math.hypot(ball.vx, ball.vy));
-      ball.vx *= factor;
-      ball.vy *= factor;
+    options.push([r, r], [right, r], [r, bottom], [right, bottom]);
+    const safeDistance = speed * 0.7 + r + PLAYER_RADIUS;
+    let bestPoint, bestDistance = -1, bestSpacing = -1;
+    for (const point of options) {
+      const [x, y] = point;
+      const distance = Math.min(safeDistance, Math.hypot(this.x-x, this.y-y));
+      const spacing = Math.min(65, ...this.balls.map(b => Math.hypot(b.x-x, b.y-y)));
+      if (distance > bestDistance || (distance === bestDistance && spacing > bestSpacing)) {
+        bestPoint = point;
+        bestDistance = distance; bestSpacing = spacing;
+      }
     }
-    this.addBall(1);
+    const [x, y] = bestPoint;
+    let tx, ty;
+    if (this.balls.length % 3 === 2) {
+      tx = between(r + 25, right - 25); ty = between(r + 25, bottom - 25);
+    } else {
+      tx = clamp(this.x + between(-115, 115), r + 25, right - 25);
+      ty = clamp(this.y + between(-75, 75), r + 25, bottom - 25);
+    }
+    const angle = Math.atan2(ty-y, tx-x);
+    this.balls.push(new Ball(x, y, speed*Math.cos(angle), speed*Math.sin(angle), r));
   }
   advance(seconds, targetX, targetY) {
     targetX = clamp(targetX, PLAYER_RADIUS, this.w - PLAYER_RADIUS);
     targetY = clamp(targetY, PLAYER_RADIUS, this.h - PLAYER_RADIUS);
     let remaining = seconds;
     while (true) {
-      const untilLevel = this.level < MAX_LEVEL ? Math.max(0, this.level*LEVEL_SECONDS - this.elapsed) : Infinity;
-      const step = Math.min(remaining, untilLevel, ...this.balls.map(b => b.nextEvent(this.w, this.h)));
+      const step = Math.min(remaining, ...this.balls.map(b => b.nextEvent(this.w, this.h)));
       const share = remaining ? step / remaining : 1;
       const dx = (targetX - this.x) * share, dy = (targetY - this.y) * share;
       let firstHit = null;
       for (const b of this.balls) {
-        if (b.warning > 0) continue;
         const hit = contactFraction(this.x-b.x, this.y-b.y, dx-b.vx*step, dy-b.vy*step, PLAYER_RADIUS+b.r);
         if (hit !== null && (firstHit === null || hit < firstHit)) firstHit = hit;
       }
@@ -116,7 +122,6 @@ class Round {
       this.y += dy*fraction;
       this.elapsed += step*fraction;
       if (firstHit !== null) return true;
-      if (step === untilLevel) this.raiseLevel();
       remaining -= step;
       if (remaining <= 0) return false;
     }
@@ -127,17 +132,21 @@ const arena = byId("arena"), field = byId("field"), ctx = field.getContext("2d")
 const card = byId("card"), action = byId("action"), notice = byId("notice");
 const coarse = matchMedia("(pointer: coarse)");
 const view = { width: 0, height: 0, scale: 1, left: 0, top: 0, w: 852, h: 462, dpr: 1 };
-let state = "menu", run = null, best = savedBest(), lastTick = 0, frameId = 0;
+const bests = { easy: 0, medium: 0, hard: 0 };
+const legacyBest = savedBest("ricochet.best.tenths.v1");
+let state = "menu", run = null, selectedMode = "medium", lastTick = 0, frameId = 0;
 let trail = [], pointer = null, touchDrag = null, lastButtonKind = "", shownScore = -1;
 const score = () => run ? Math.floor(run.elapsed * 10 + EPS) : 0;
 
-function remember(time) {
-  const prior = Math.max(best, savedBest());
-  best = Math.max(time, prior);
-  if (time > prior) {
-    try { localStorage.setItem(RECORD_KEY, String(time)); } catch { /* Рекорд остаётся в этой вкладке. */ }
+function remember(mode, time) {
+  const key = recordKey(mode);
+  const stored = savedBest(key);
+  const prior = Math.max(bests[mode], stored);
+  bests[mode] = Math.max(time, prior);
+  if (bests[mode] > stored) {
+    try { localStorage.setItem(key, String(bests[mode])); } catch { /* Рекорд остаётся в этой вкладке. */ }
   }
-  byId("best").textContent = timeText(best);
+  if (mode === selectedMode) byId("best").textContent = timeText(bests[mode]);
   return time > prior;
 }
 
@@ -146,9 +155,6 @@ function hud() {
   if (t === shownScore) return;
   shownScore = t;
   byId("clock").textContent = timeText(t);
-  byId("level").textContent = run ? run.level : 1;
-  const progress = !run ? 0 : run.level === MAX_LEVEL ? 1 : (run.elapsed % LEVEL_SECONDS) / LEVEL_SECONDS;
-  byId("progress").style.transform = "scaleX(" + progress + ")";
 }
 
 function measure() {
@@ -217,12 +223,7 @@ function draw() {
     const colors = ["#284039","#315346","#3e6956","#548a6c","#75af8b"];
     trail.forEach((p, i) => circle(ctx, p.x, p.y, 1.3+i*.65, colors[i]));
     for (const b of run.balls) {
-      if (b.warning > 0) {
-        circle(ctx, b.x, b.y, b.r*(.65+.35*Math.abs(Math.cos(b.warning*9))), "#ff8b79", true, 1.6);
-        circle(ctx, b.x, b.y, 2.5, "#ff8b79");
-      } else {
-        drawBall(b.x, b.y, b.r, b.vx, b.vy);
-      }
+      drawBall(b.x, b.y, b.r, b.vx, b.vy);
     }
     circle(ctx, run.x, run.y, 10, "#508e74", true);
     circle(ctx, run.x, run.y, PLAYER_RADIUS, "#d4ffe5");
@@ -262,6 +263,21 @@ function banner(title, text, bottom = false) {
   notice.classList.toggle("bottom", bottom);
   notice.hidden = false;
 }
+function chooseMode(mode) {
+  selectedMode = mode;
+  byId("mode-name").textContent = MODES[mode].title;
+  remember(mode, 0);
+}
+function openMenu() {
+  state = "menu"; run = null; shownScore = -1;
+  byId("intro").hidden = false; byId("outcome").hidden = true;
+  byId("mode-picker").hidden = false; byId("change-mode").hidden = true;
+  byId("legacy-best").hidden = !legacyBest;
+  byId("action-text").textContent = "Начать игру";
+  card.classList.remove("lost"); card.hidden = false; notice.hidden = true;
+  arena.style.cursor = "";
+  drawArt(false); measure(); hud();
+}
 function play() {
   state = "play";
   lastTick = performance.now();
@@ -273,7 +289,7 @@ function play() {
 function startAt(p) {
   const x = clamp(p.x, PLAYER_RADIUS, view.w - PLAYER_RADIUS);
   const y = clamp(p.y, PLAYER_RADIUS, view.h - PLAYER_RADIUS);
-  run = new Round(view.w, view.h, x, y);
+  run = new Round(view.w, view.h, x, y, selectedMode);
   trail = Array.from({length:5}, () => ({x, y}));
   shownScore = -1;
   hud(); play(); draw();
@@ -289,11 +305,13 @@ function pause(title = "Пауза") {
 function finish() {
   state = "over"; touchDrag = null;
   arena.classList.remove("playing");
-  const isRecord = remember(score());
+  const isRecord = remember(run.mode, score());
   byId("result").textContent = timeText(score());
-  byId("record-note").textContent = isRecord ? "Новый личный рекорд!" : "Твоё время в этом раунде";
+  byId("record-note").textContent = (isRecord ? "Новый рекорд!  ·  " : "") + MODES[run.mode].title + " режим";
   byId("record-note").classList.toggle("record", isRecord);
   byId("intro").hidden = true; byId("outcome").hidden = false;
+  byId("mode-picker").hidden = true; byId("change-mode").hidden = false;
+  byId("legacy-best").hidden = true;
   byId("action-text").textContent = "Ещё раз";
   card.classList.add("lost"); card.hidden = false; notice.hidden = true;
   drawArt(true); hud(); draw();
@@ -316,6 +334,15 @@ function frame() {
   }
 }
 
+for (const input of byId("mode-picker").querySelectorAll("input")) {
+  input.nextElementSibling.querySelector("small").textContent = MODES[input.value].count + " шариков";
+  input.addEventListener("change", () => { if (state === "menu" && input.checked) chooseMode(input.value); });
+}
+byId("change-mode").addEventListener("click", () => {
+  if (state !== "over") return;
+  openMenu();
+  byId("mode-picker").querySelector("input:checked").focus({preventScroll: true});
+});
 action.addEventListener("pointerdown", e => { lastButtonKind = e.pointerType; });
 action.addEventListener("click", e => {
   if (state !== "menu" && state !== "over") return;
@@ -383,7 +410,15 @@ document.addEventListener("keydown", e => {
   else if (nearPlayer(pointer)) { play(); sync(pointer.x, pointer.y); }
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause("Вкладка на паузе"); });
-window.addEventListener("pagehide", () => { if (run) remember(score()); });
-window.addEventListener("storage", e => { if (e.key === RECORD_KEY) remember(0); });
+window.addEventListener("pagehide", () => { if (run) remember(run.mode, score()); });
+window.addEventListener("storage", e => {
+  const mode = Object.keys(MODES).find(name => e.key === recordKey(name));
+  const incoming = Number(e.newValue);
+  if (mode && e.newValue !== null && Number.isSafeInteger(incoming) && incoming >= 0) remember(mode, incoming);
+});
 new ResizeObserver(measure).observe(arena);
-drawLogo(); drawArt(false); remember(0); measure(); hud();
+if (legacyBest) byId("legacy-best").textContent = "Рекорд до обновления  " + timeText(legacyBest);
+drawLogo();
+const initialMode = byId("mode-picker").querySelector("input:checked");
+chooseMode(initialMode.value);
+openMenu();
